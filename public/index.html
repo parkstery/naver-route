@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>네이버 맵 길찾기</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="input-group">
+                <input type="text" id="origin" placeholder="출발지를 입력하세요" autocomplete="off">
+                <div class="autocomplete-list" id="origin-autocomplete"></div>
+            </div>
+            
+            <div id="waypoints-container">
+                <!-- 경유지들이 동적으로 추가됩니다 -->
+            </div>
+            
+            <button type="button" id="add-waypoint" class="add-waypoint-btn">+ 경유지 추가</button>
+            
+            <div class="input-group">
+                <input type="text" id="destination" placeholder="목적지를 입력하세요" autocomplete="off">
+                <div class="autocomplete-list" id="destination-autocomplete"></div>
+            </div>
+            
+            <div id="distance-info" class="distance-info"></div>
+            
+            <button type="button" id="search-route" class="search-btn">경로탐색</button>
+        </div>
+        
+        <div id="map" class="map"></div>
+    </div>
+    
+    <script src="/app.js"></script>
+</body>
+</html>
