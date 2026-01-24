@@ -1,16 +1,19 @@
 {
   "name": "naver-route",
   "version": "1.0.0",
-  "description": "",
+  "description": "Naver Maps Directions 5 API Route Finder",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js"
   },
-  "keywords": [],
+  "keywords": ["naver", "maps", "directions", "route"],
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=18.x"
+  },
   "dependencies": {
     "axios": "^1.13.2",
     "cors": "^2.8.6",

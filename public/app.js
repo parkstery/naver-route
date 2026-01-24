@@ -377,30 +377,44 @@ async function searchRoute() {
         
         console.log('경로 탐색 요청:', { start, goal, waypoints: waypointString });
         
+        // 서버 API를 통해 경로 탐색 (서버가 네이버 Directions API를 호출)
         let url = `/api/directions?origin=${encodeURIComponent(start)}&destination=${encodeURIComponent(goal)}`;
         if (waypointString) {
             url += `&waypoints=${encodeURIComponent(waypointString)}`;
         }
         
         const response = await fetch(url);
+        const responseData = await response.json();
         
         if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
+            // 서버에서 반환한 에러 메시지 사용
+            const errorMsg = responseData.error || responseData.details?.error?.message || `HTTP ${response.status}: ${response.statusText}`;
+            throw new Error(errorMsg);
         }
         
-        const data = await response.json();
+        // Directions 5 API 응답 코드 확인
+        if (responseData.code !== undefined && responseData.code !== 0) {
+            let errorMessage = responseData.error || responseData.message || '경로 탐색에 실패했습니다.';
+            throw new Error(errorMessage);
+        }
         
-        if (data.error) {
-            throw new Error(data.error);
+        if (responseData.error) {
+            throw new Error(responseData.error);
         }
         
         // 경로 표시
-        displayRoute(data, originCoords, destinationCoords, waypoints);
+        displayRoute(responseData, originCoords, destinationCoords, waypoints);
         
     } catch (error) {
         console.error('경로 탐색 오류:', error);
-        alert('경로 탐색 중 오류가 발생했습니다: ' + error.message);
+        
+        // 더 자세한 에러 메시지 표시
+        let errorMessage = error.message;
+        if (errorMessage.includes('Permission') || errorMessage.includes('권한')) {
+            errorMessage = 'Directions API 권한이 없습니다.\n\n해결 방법:\n1. 네이버 클라우드 플랫폼 콘솔 접속\n2. Services → Application Services → Maps → Application\n3. 해당 Application 선택\n4. "API 관리" 섹션에서 "Directions 5" 체크박스 확인\n5. 체크되어 있지 않다면 체크하고 저장하세요\n\n참고: Maps API는 Application Services에서 관리하며, API를 체크하는 것으로 구독이 완료됩니다.';
+        }
+        
+        alert('경로 탐색 중 오류가 발생했습니다:\n\n' + errorMessage);
     }
 }
 
@@ -445,50 +459,82 @@ function displayRoute(data, originCoords, destinationCoords, waypoints) {
     markers.push(destMarker);
     
     // 경로 그리기
-    if (data.route && data.route.traoptimal && data.route.traoptimal.length > 0) {
-        const route = data.route.traoptimal[0];
-        const path = route.path.map(point => new naver.maps.LatLng(point[1], point[0]));
+    // Directions 5 API 응답 구조 확인 (route.traoptimal 또는 route.trafast 등)
+    if (data.route) {
+        // 옵션별 경로 확인 (traoptimal, trafast, tracomfort 등)
+        const routeOption = data.route.traoptimal || data.route.trafast || data.route.tracomfort || 
+                           data.route.traavoidtoll || data.route.traavoidcaronly;
         
-        const polyline = new naver.maps.Polyline({
-            map: map,
-            path: path,
-            strokeColor: '#03c75a',
-            strokeWeight: 5,
-            strokeOpacity: 0.8
-        });
-        polylines.push(polyline);
-        
-        // 거리 정보 표시
-        const distance = route.summary.distance; // 미터 단위
-        const distanceKm = (distance / 1000).toFixed(2);
-        const duration = route.summary.duration; // 초 단위
-        const durationMin = Math.floor(duration / 60000);
-        
-        displayDistanceInfo(distanceKm, durationMin);
-        
-        // 맵 범위 조정
-        const bounds = new naver.maps.LatLngBounds();
-        bounds.extend(new naver.maps.LatLng(originLat, originLng));
-        bounds.extend(new naver.maps.LatLng(destLat, destLng));
-        waypoints.forEach(waypoint => {
-            const [lat, lng] = waypoint.split(',').map(Number);
-            bounds.extend(new naver.maps.LatLng(lat, lng));
-        });
-        map.fitBounds(bounds);
+        if (routeOption && routeOption.length > 0) {
+            const route = routeOption[0];
+            
+            // path 배열 확인
+            if (route.path && Array.isArray(route.path) && route.path.length > 0) {
+                // Directions 5 API는 [경도, 위도] 형식이므로 [1], [0]으로 변환
+                const path = route.path.map(point => new naver.maps.LatLng(point[1], point[0]));
+                
+                const polyline = new naver.maps.Polyline({
+                    map: map,
+                    path: path,
+                    strokeColor: '#03c75a',
+                    strokeWeight: 5,
+                    strokeOpacity: 0.8
+                });
+                polylines.push(polyline);
+                
+                // 거리 정보 표시 (summary 확인)
+                if (route.summary) {
+                    const distance = route.summary.distance; // 미터 단위
+                    const distanceKm = (distance / 1000).toFixed(2);
+                    const duration = route.summary.duration; // 밀리초 단위 (문서 기준)
+                    const durationMin = Math.floor(duration / 60000);
+                    
+                    displayDistanceInfo(distanceKm, durationMin, route.summary);
+                }
+                
+                // 맵 범위 조정
+                const bounds = new naver.maps.LatLngBounds();
+                bounds.extend(new naver.maps.LatLng(originLat, originLng));
+                bounds.extend(new naver.maps.LatLng(destLat, destLng));
+                waypoints.forEach(waypoint => {
+                    const [lat, lng] = waypoint.split(',').map(Number);
+                    bounds.extend(new naver.maps.LatLng(lat, lng));
+                });
+                map.fitBounds(bounds);
+            } else {
+                alert('경로 좌표 데이터가 없습니다.');
+            }
+        } else {
+            alert('경로를 찾을 수 없습니다. 출발지와 목적지를 확인해주세요.');
+        }
     } else {
-        alert('경로를 찾을 수 없습니다.');
+        alert('경로 데이터가 없습니다.');
     }
 }
 
 // 거리 정보 표시
-function displayDistanceInfo(distanceKm, durationMin) {
+function displayDistanceInfo(distanceKm, durationMin, summary) {
     const distanceInfo = document.getElementById('distance-info');
-    distanceInfo.innerHTML = `
+    let html = `
         <div class="label">총 거리</div>
         <div class="value">${distanceKm} km</div>
         <div class="label" style="margin-top: 10px;">예상 시간</div>
         <div class="value">${durationMin}분</div>
     `;
+    
+    // 추가 정보 표시 (summary에 있는 경우)
+    if (summary) {
+        if (summary.tollFare !== undefined && summary.tollFare > 0) {
+            html += `<div class="label" style="margin-top: 10px;">통행료</div>`;
+            html += `<div class="value">${summary.tollFare.toLocaleString()}원</div>`;
+        }
+        if (summary.fuelPrice !== undefined && summary.fuelPrice > 0) {
+            html += `<div class="label" style="margin-top: 10px;">예상 유류비</div>`;
+            html += `<div class="value">${summary.fuelPrice.toLocaleString()}원</div>`;
+        }
+    }
+    
+    distanceInfo.innerHTML = html;
     distanceInfo.classList.add('show');
 }
 
