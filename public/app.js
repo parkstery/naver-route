@@ -11,6 +11,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // 네이버 맵 API가 로드될 때까지 대기
     let checkCount = 0;
     const maxChecks = 50; // 최대 5초 대기
+    let mapInitialized = false;
+    
+    // 네트워크 에러 감지
+    window.addEventListener('error', (event) => {
+        if (event.target && event.target.src && event.target.src.includes('map.naver.com')) {
+            if (event.target.src.includes('auth') || event.message.includes('401')) {
+                console.error('네이버 맵 API 인증 에러 감지:', event);
+                if (!mapInitialized) {
+                    showError('네이버 맵 API 인증이 실패했습니다. 웹 서비스 URL 등록이 필요합니다.');
+                }
+            }
+        }
+    }, true);
     
     const checkNaverMap = () => {
         checkCount++;
@@ -30,8 +43,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (naver.maps === null || typeof naver.maps === 'undefined') {
             console.error('네이버 맵 API 인증이 실패했습니다.');
             console.log('현재 URL:', window.location.href);
-            console.log('Client ID: a4kf3r53du');
-            showError('네이버 맵 API 인증이 실패했습니다. 네이버 클라우드 플랫폼 콘솔에서 웹 서비스 URL 설정을 확인해주세요. 변경사항이 반영되는데 몇 분이 걸릴 수 있습니다.');
+            const currentUrl = window.location.href;
+            showError('네이버 맵 API 인증이 실패했습니다. 웹 서비스 URL 등록이 필요합니다.');
+            return;
+        }
+        
+        // 추가 인증 확인: naver.maps 객체가 제대로 초기화되었는지 확인
+        if (!naver.maps.Map) {
+            console.error('네이버 맵 API Map 클래스를 찾을 수 없습니다.');
+            showError('네이버 맵 API가 완전히 로드되지 않았습니다. 웹 서비스 URL 등록을 확인해주세요.');
             return;
         }
         
@@ -41,9 +61,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         // 성공적으로 로드된 경우
-        initMap();
-        initEventListeners();
-        loadRecentSearches();
+        try {
+            initMap();
+            mapInitialized = true;
+            initEventListeners();
+            loadRecentSearches();
+        } catch (error) {
+            console.error('맵 초기화 중 오류:', error);
+            showError('맵을 초기화할 수 없습니다. 웹 서비스 URL 등록을 확인해주세요.');
+        }
     };
     
     // 초기 확인 시작
@@ -54,24 +80,45 @@ document.addEventListener('DOMContentLoaded', () => {
 function showError(message) {
     const mapDiv = document.getElementById('map');
     if (mapDiv) {
+        const currentUrl = window.location.href;
+        const isVercel = currentUrl.includes('vercel.app');
+        const domain = isVercel ? currentUrl.match(/https?:\/\/([^\/]+)/)?.[1] || 'vercel.app' : 'localhost:3000';
+        
         mapDiv.innerHTML = `
             <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #666; padding: 20px; text-align: center; background: #f8f9fa;">
                 <h3 style="color: #f00; margin-bottom: 15px;">⚠️ ${message}</h3>
-                <div style="text-align: left; margin-top: 10px; background: white; padding: 15px; border-radius: 8px; max-width: 500px;">
-                    <p style="margin-bottom: 10px;"><strong>확인 사항:</strong></p>
-                    <ul style="margin-left: 20px; line-height: 1.8;">
-                        <li>네이버 클라우드 플랫폼 콘솔에서 웹 서비스 URL에 <strong>http://localhost:3000</strong>과 <strong>http://localhost:3000/</strong> 둘 다 등록되어 있는지 확인</li>
-                        <li>변경사항 저장 후 <strong>5-10분 정도 대기</strong> 후 페이지 새로고침 (Ctrl+F5)</li>
-                        <li>브라우저 캐시를 지우고 다시 시도</li>
-                        <li>Client ID가 올바른지 확인</li>
-                    </ul>
+                <div style="text-align: left; margin-top: 10px; background: white; padding: 15px; border-radius: 8px; max-width: 600px;">
+                    <p style="margin-bottom: 10px;"><strong>해결 방법:</strong></p>
+                    <ol style="margin-left: 20px; line-height: 1.8;">
+                        <li>네이버 클라우드 플랫폼 콘솔 접속<br>
+                            <span style="color: #666; font-size: 0.9em;">https://console.ncloud.com</span></li>
+                        <li>Services → Application Services → Maps → Application</li>
+                        <li>해당 Application 선택 (Client ID: fqc9kg4784)</li>
+                        <li><strong>"웹 서비스 URL"</strong> 섹션 찾기</li>
+                        <li>다음 URL 등록:
+                            <ul style="margin-top: 5px; margin-left: 20px;">
+                                ${isVercel ? 
+                                    `<li><strong>https://${domain}</strong></li>
+                                     <li><strong>https://${domain}/</strong></li>
+                                     <li><strong>https://*.vercel.app</strong> (와일드카드 가능한 경우)</li>` :
+                                    `<li><strong>http://localhost:3000</strong></li>
+                                     <li><strong>http://localhost:3000/</strong></li>`
+                                }
+                            </ul>
+                        </li>
+                        <li>저장 버튼 클릭</li>
+                        <li><strong>5-10분 대기</strong> 후 페이지 새로고침 (Ctrl+F5)</li>
+                    </ol>
+                </div>
+                <div style="text-align: left; margin-top: 15px; background: #fff3cd; padding: 10px; border-radius: 5px; max-width: 600px; font-size: 0.9em;">
+                    <strong>💡 참고:</strong> 브라우저에서 네이버 맵 JavaScript API를 사용하려면 웹 서비스 URL 등록이 필수입니다. 
+                    서버 API(Directions 5)와는 별개입니다.
                 </div>
                 <p style="margin-top: 20px; font-size: 12px; color: #999;">
-                    현재 URL: ${window.location.href}<br>
-                    Client ID: a4kf3r53du
+                    현재 URL: ${currentUrl}
                 </p>
-                <button onclick="location.reload(true)" style="margin-top: 15px; padding: 10px 20px; background: #03c75a; color: white; border: none; border-radius: 5px; cursor: pointer;">
-                    페이지 새로고침
+                <button onclick="location.reload(true)" style="margin-top: 15px; padding: 10px 20px; background: #03c75a; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 14px;">
+                    🔄 페이지 새로고침
                 </button>
             </div>
         `;
@@ -80,10 +127,39 @@ function showError(message) {
 
 // 맵 초기화
 function initMap() {
-    map = new naver.maps.Map('map', {
-        center: new naver.maps.LatLng(37.5665, 126.9780), // 서울시청
-        zoom: 13
-    });
+    try {
+        map = new naver.maps.Map('map', {
+            center: new naver.maps.LatLng(37.5665, 126.9780), // 서울시청
+            zoom: 13
+        });
+        
+        // 맵 에러 이벤트 리스너 추가
+        naver.maps.Event.addListener(map, 'error', (error) => {
+            console.error('네이버 맵 에러:', error);
+            if (error.code === 1 || error.message && error.message.includes('auth')) {
+                showError('네이버 맵 API 인증이 실패했습니다. 웹 서비스 URL이 등록되지 않았을 수 있습니다.');
+            }
+        });
+        
+        // 맵이 사라지는 것을 방지하기 위한 주기적 확인
+        let mapCheckInterval = setInterval(() => {
+            const mapDiv = document.getElementById('map');
+            if (mapDiv && mapDiv.children.length === 0) {
+                // 맵이 사라진 경우
+                clearInterval(mapCheckInterval);
+                showError('네이버 맵이 사라졌습니다. 웹 서비스 URL 등록이 필요합니다.');
+            }
+        }, 1000);
+        
+        // 10초 후 체크 중지
+        setTimeout(() => {
+            clearInterval(mapCheckInterval);
+        }, 10000);
+        
+    } catch (error) {
+        console.error('맵 초기화 오류:', error);
+        showError('맵을 초기화할 수 없습니다. 웹 서비스 URL 등록을 확인해주세요.');
+    }
 }
 
 // 이벤트 리스너 초기화
